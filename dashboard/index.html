@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClipChat2000 Dashboard</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #c8c8d0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 14px;
+    padding: 16px;
+    min-height: 100vh;
+  }
+
+  h1 {
+    font-size: 20px;
+    color: #e0e0e8;
+    margin-bottom: 16px;
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+
+  h1 span { color: #666; font-weight: 400; font-size: 13px; margin-left: 8px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 12px;
+    height: calc(100vh - 72px);
+  }
+
+  .panel {
+    background: #12121a;
+    border: 1px solid #1e1e2e;
+    border-radius: 8px;
+    padding: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: #666;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+  }
+
+  /* Panel 1: State */
+  .state-indicator {
+    font-size: 28px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+  }
+  .state-idle { color: #4ade80; }
+  .state-listening { color: #60a5fa; }
+  .state-thinking { color: #facc15; }
+  .state-responding { color: #f87171; }
+
+  .state-dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    margin-right: 8px;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  .state-idle .state-dot { background: #4ade80; }
+  .state-listening .state-dot { background: #60a5fa; }
+  .state-thinking .state-dot { background: #facc15; }
+  .state-responding .state-dot { background: #f87171; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .meta-row { font-size: 12px; color: #888; margin-bottom: 4px; }
+  .meta-row .val { color: #aaa; }
+  .ws-connected { color: #4ade80; }
+  .ws-disconnected { color: #f87171; }
+
+  /* Scores */
+  .scores-section {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #1e1e2e;
+  }
+  .score-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+  .score-label { color: #888; }
+  .score-val {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    color: #e0e0e8;
+  }
+  .score-bar-bg {
+    flex: 1;
+    height: 6px;
+    background: #1a1a28;
+    border-radius: 3px;
+    margin: 0 8px;
+    overflow: hidden;
+  }
+  .score-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+  .score-bar.direct { background: #60a5fa; }
+  .score-bar.context { background: #a78bfa; }
+  .score-bar.combined { background: #4ade80; }
+
+  /* Panel 2: Timing */
+  .timing-bars { flex: 1; overflow-y: auto; }
+
+  .timing-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px;
+  }
+  .timing-label { width: 60px; color: #888; flex-shrink: 0; }
+  .timing-bar-bg {
+    flex: 1;
+    height: 18px;
+    background: #1a1a28;
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+  .timing-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+    min-width: 2px;
+  }
+  .timing-bar.stt { background: #60a5fa; }
+  .timing-bar.llm { background: #facc15; }
+  .timing-bar.embed { background: #a78bfa; }
+  .timing-bar.search { background: #4ade80; }
+  .timing-bar.rerank { background: #f472b6; }
+
+  .timing-val {
+    width: 52px;
+    text-align: right;
+    color: #aaa;
+    flex-shrink: 0;
+    margin-left: 6px;
+  }
+
+  .timing-total {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+    color: #e0e0e8;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #1e1e2e;
+  }
+
+  .avg-section {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid #1e1e2e;
+  }
+  .avg-section .panel-title { margin-bottom: 6px; }
+
+  /* Panel 3: Conversation Log */
+  .log-container {
+    flex: 1;
+    overflow-y: auto;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .log-container::-webkit-scrollbar { width: 6px; }
+  .log-container::-webkit-scrollbar-track { background: transparent; }
+  .log-container::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+  .log-entry { padding: 2px 0; word-wrap: break-word; }
+  .log-time { color: #444; margin-right: 6px; }
+  .log-transcript { color: #67e8f9; }
+  .log-llm { color: #fde047; }
+  .log-clip { color: #4ade80; }
+  .log-system { color: #666; }
+
+  /* Panel 4: Stats */
+  .stats-content { flex: 1; overflow-y: auto; }
+
+  .stat-group { margin-bottom: 16px; }
+  .stat-group-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #555;
+    margin-bottom: 6px;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .stat-row .label { color: #aaa; }
+  .stat-row .count {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    color: #e0e0e8;
+  }
+
+  .stat-total {
+    font-size: 16px;
+    font-weight: 600;
+    color: #e0e0e8;
+    margin-bottom: 12px;
+  }
+
+  .refresh-btn {
+    background: #1e1e2e;
+    border: 1px solid #2e2e3e;
+    color: #888;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    float: right;
+  }
+  .refresh-btn:hover { background: #2a2a3a; color: #aaa; }
+
+  @media (max-width: 800px) {
+    .grid { grid-template-columns: 1fr; height: auto; }
+    .panel { min-height: 200px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>CLIPCHAT2000 <span id="header-status">connecting...</span></h1>
+
+<div class="grid">
+  <!-- Panel 1: State & Connection -->
+  <div class="panel">
+    <div class="panel-title">State &amp; Connection</div>
+    <div id="state-indicator" class="state-indicator state-idle">
+      <span class="state-dot"></span>IDLE
+    </div>
+    <div class="meta-row">Uptime: <span class="val" id="uptime">--</span></div>
+    <div class="meta-row">WebSocket: <span id="ws-status" class="ws-disconnected">disconnected</span></div>
+    <div class="meta-row">Dashboard clients: <span class="val" id="dash-count">--</span></div>
+    <div class="scores-section">
+      <div class="panel-title">Match Scores</div>
+      <div class="score-row">
+        <span class="score-label">Direct</span>
+        <div class="score-bar-bg"><div id="bar-direct" class="score-bar direct" style="width:0%"></div></div>
+        <span class="score-val" id="score-direct">--</span>
+      </div>
+      <div class="score-row">
+        <span class="score-label">Context</span>
+        <div class="score-bar-bg"><div id="bar-context" class="score-bar context" style="width:0%"></div></div>
+        <span class="score-val" id="score-context">--</span>
+      </div>
+      <div class="score-row">
+        <span class="score-label">Combined</span>
+        <div class="score-bar-bg"><div id="bar-combined" class="score-bar combined" style="width:0%"></div></div>
+        <span class="score-val" id="score-combined">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel 2: Pipeline Timing -->
+  <div class="panel">
+    <div class="panel-title">Pipeline Timing</div>
+    <div class="timing-bars">
+      <div class="timing-row">
+        <span class="timing-label">STT</span>
+        <div class="timing-bar-bg"><div id="bar-stt" class="timing-bar stt" style="width:0%"></div></div>
+        <span class="timing-val" id="val-stt">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">LLM</span>
+        <div class="timing-bar-bg"><div id="bar-llm" class="timing-bar llm" style="width:0%"></div></div>
+        <span class="timing-val" id="val-llm">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">Embed</span>
+        <div class="timing-bar-bg"><div id="bar-embed" class="timing-bar embed" style="width:0%"></div></div>
+        <span class="timing-val" id="val-embed">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">Search</span>
+        <div class="timing-bar-bg"><div id="bar-search" class="timing-bar search" style="width:0%"></div></div>
+        <span class="timing-val" id="val-search">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">Rerank</span>
+        <div class="timing-bar-bg"><div id="bar-rerank" class="timing-bar rerank" style="width:0%"></div></div>
+        <span class="timing-val" id="val-rerank">--</span>
+      </div>
+    </div>
+    <div class="timing-total" id="timing-total">Total: --</div>
+    <div class="avg-section">
+      <div class="panel-title">Running Averages</div>
+      <div class="timing-row">
+        <span class="timing-label">STT</span>
+        <span class="timing-val" id="avg-stt" style="width:auto">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">LLM</span>
+        <span class="timing-val" id="avg-llm" style="width:auto">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">Embed</span>
+        <span class="timing-val" id="avg-embed" style="width:auto">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">Search</span>
+        <span class="timing-val" id="avg-search" style="width:auto">--</span>
+      </div>
+      <div class="timing-row">
+        <span class="timing-label">Rerank</span>
+        <span class="timing-val" id="avg-rerank" style="width:auto">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel 3: Conversation Log -->
+  <div class="panel">
+    <div class="panel-title">Conversation Log</div>
+    <div class="log-container" id="log-container"></div>
+  </div>
+
+  <!-- Panel 4: Database Stats -->
+  <div class="panel">
+    <div class="panel-title">
+      Database Stats
+      <button class="refresh-btn" onclick="fetchStats()">Refresh</button>
+    </div>
+    <div class="stats-content" id="stats-content">
+      <div class="stat-total" id="stat-total">Loading...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  // --- State ---
+  let ws = null;
+  let reconnectTimer = null;
+  const timingHistory = { stt: [], llm: [], embed: [], search: [], rerank: [] };
+  const MAX_HISTORY = 20;
+  let userScrolled = false;
+  let uptimeBase = 0;
+  let uptimeStart = 0;
+
+  const logContainer = document.getElementById('log-container');
+
+  // Auto-scroll detection
+  logContainer.addEventListener('scroll', () => {
+    const { scrollTop, scrollHeight, clientHeight } = logContainer;
+    userScrolled = scrollHeight - scrollTop - clientHeight > 40;
+  });
+
+  function autoScroll() {
+    if (!userScrolled) {
+      logContainer.scrollTop = logContainer.scrollHeight;
+    }
+  }
+
+  // --- WebSocket ---
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws/dashboard`);
+
+    ws.onopen = () => {
+      document.getElementById('ws-status').textContent = 'connected';
+      document.getElementById('ws-status').className = 'ws-connected';
+      document.getElementById('header-status').textContent = 'live';
+      addLog('system', 'Dashboard connected');
+    };
+
+    ws.onclose = () => {
+      document.getElementById('ws-status').textContent = 'disconnected';
+      document.getElementById('ws-status').className = 'ws-disconnected';
+      document.getElementById('header-status').textContent = 'reconnecting...';
+      addLog('system', 'Connection lost, reconnecting...');
+      scheduleReconnect();
+    };
+
+    ws.onerror = () => {};
+
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        handleMessage(msg);
+      } catch {}
+    };
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, 2000);
+  }
+
+  // --- Message handler ---
+  function handleMessage(msg) {
+    // Update state indicator
+    if (msg.state) updateState(msg.state);
+
+    // Update uptime if provided
+    if (msg.uptime_secs !== undefined) {
+      uptimeBase = msg.uptime_secs;
+      uptimeStart = performance.now() / 1000;
+    }
+
+    switch (msg.type) {
+      case 'transcript':
+        addLog('transcript', msg.text);
+        break;
+
+      case 'llm_response':
+        addLog('llm', msg.text);
+        break;
+
+      case 'play':
+        addLog('clip', `${msg.movie} [${fmtTime(msg.start)}-${fmtTime(msg.end)}] "${msg.subtitle || ''}"`);
+        if (msg.scores) updateScores(msg.scores);
+        break;
+
+      case 'timing':
+        updateTiming(msg);
+        break;
+
+      case 'status':
+        break;
+    }
+  }
+
+  function fmtTime(secs) {
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  // --- State indicator ---
+  function updateState(state) {
+    const el = document.getElementById('state-indicator');
+    el.className = 'state-indicator state-' + state;
+    el.innerHTML = `<span class="state-dot"></span>${state.toUpperCase()}`;
+  }
+
+  // --- Timing ---
+  function updateTiming(msg) {
+    const rerankSecs = msg.rerank_secs || 0;
+    const maxBar = Math.max(msg.stt_secs, msg.llm_secs, msg.embed_secs, msg.search_secs, rerankSecs, 0.01);
+    const scale = 100 / maxBar;
+
+    document.getElementById('bar-stt').style.width = (msg.stt_secs * scale) + '%';
+    document.getElementById('bar-llm').style.width = (msg.llm_secs * scale) + '%';
+    document.getElementById('bar-embed').style.width = (msg.embed_secs * scale) + '%';
+    document.getElementById('bar-search').style.width = (msg.search_secs * scale) + '%';
+    document.getElementById('bar-rerank').style.width = (rerankSecs * scale) + '%';
+
+    document.getElementById('val-stt').textContent = msg.stt_secs.toFixed(2) + 's';
+    document.getElementById('val-llm').textContent = msg.llm_secs.toFixed(2) + 's';
+    document.getElementById('val-embed').textContent = msg.embed_secs.toFixed(2) + 's';
+    document.getElementById('val-search').textContent = msg.search_secs.toFixed(2) + 's';
+    document.getElementById('val-rerank').textContent = rerankSecs.toFixed(2) + 's';
+
+    document.getElementById('timing-total').textContent = `Total: ${msg.total_secs.toFixed(2)}s | Clip: ${msg.clip_duration.toFixed(1)}s`;
+
+    // Running averages
+    for (const key of ['stt', 'llm', 'embed', 'search', 'rerank']) {
+      timingHistory[key].push(msg[key + '_secs']);
+      if (timingHistory[key].length > MAX_HISTORY) timingHistory[key].shift();
+      const avg = timingHistory[key].reduce((a, b) => a + b, 0) / timingHistory[key].length;
+      document.getElementById('avg-' + key).textContent = avg.toFixed(2) + 's';
+    }
+  }
+
+  // --- Scores ---
+  function updateScores(scores) {
+    const direct = scores.distance;
+    const ctx = scores.ctx_distance;
+    const combined = scores.combined_distance;
+
+    // Cosine distance: 0 = perfect match, 2 = opposite. Typical range 0-1.
+    // Bar width: invert so lower distance = wider bar (better match).
+    function scorePct(d) { return d != null ? Math.max(0, (1 - d) * 100) : 0; }
+    function fmtScore(d) { return d != null ? d.toFixed(4) : '--'; }
+
+    document.getElementById('score-direct').textContent = fmtScore(direct);
+    document.getElementById('score-context').textContent = fmtScore(ctx);
+    document.getElementById('score-combined').textContent = fmtScore(combined);
+
+    document.getElementById('bar-direct').style.width = scorePct(direct) + '%';
+    document.getElementById('bar-context').style.width = scorePct(ctx) + '%';
+    document.getElementById('bar-combined').style.width = scorePct(combined) + '%';
+  }
+
+  // --- Log ---
+  function addLog(type, text) {
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    const now = new Date();
+    const time = now.toTimeString().slice(0, 8);
+    entry.innerHTML = `<span class="log-time">${time}</span><span class="log-${type}">${escapeHtml(text)}</span>`;
+    logContainer.appendChild(entry);
+
+    // Trim old entries
+    while (logContainer.children.length > 500) {
+      logContainer.removeChild(logContainer.firstChild);
+    }
+
+    autoScroll();
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // --- Stats ---
+  window.fetchStats = async function() {
+    try {
+      const resp = await fetch('/api/stats');
+      const data = await resp.json();
+      renderStats(data);
+    } catch (e) {
+      document.getElementById('stats-content').innerHTML = '<div class="stat-total" style="color:#f87171">Failed to load stats</div>';
+    }
+  };
+
+  function renderStats(data) {
+    let html = `<div class="stat-total">${data.total.toLocaleString()} total clips</div>`;
+
+    // By type
+    html += '<div class="stat-group"><div class="stat-group-title">By Type</div>';
+    for (const [type, count] of Object.entries(data.by_type || {}).sort((a, b) => b[1] - a[1])) {
+      html += `<div class="stat-row"><span class="label">${type}</span><span class="count">${count.toLocaleString()}</span></div>`;
+    }
+    html += '</div>';
+
+    // By movie
+    if (data.by_movie && data.by_movie.length) {
+      html += '<div class="stat-group"><div class="stat-group-title">By Movie</div>';
+      for (const m of data.by_movie) {
+        html += `<div class="stat-row"><span class="label">${escapeHtml(m.title || m.filename)}</span><span class="count">${m.count.toLocaleString()}</span></div>`;
+      }
+      html += '</div>';
+    }
+
+    document.getElementById('stats-content').innerHTML = html;
+  }
+
+  // --- Uptime ticker ---
+  setInterval(() => {
+    if (uptimeStart > 0) {
+      const elapsed = uptimeBase + (performance.now() / 1000 - uptimeStart);
+      const h = Math.floor(elapsed / 3600);
+      const m = Math.floor((elapsed % 3600) / 60);
+      const s = Math.floor(elapsed % 60);
+      document.getElementById('uptime').textContent =
+        (h > 0 ? h + 'h ' : '') + m + 'm ' + s + 's';
+    }
+  }, 1000);
+
+  // --- Health poll for dashboard count ---
+  async function pollHealth() {
+    try {
+      const resp = await fetch('/health');
+      const data = await resp.json();
+      document.getElementById('dash-count').textContent = data.dashboard_clients;
+      if (data.uptime_secs && uptimeStart === 0) {
+        uptimeBase = data.uptime_secs;
+        uptimeStart = performance.now() / 1000;
+      }
+    } catch {}
+  }
+  setInterval(pollHealth, 10000);
+
+  // --- Init ---
+  connect();
+  fetchStats();
+  pollHealth();
+})();
+</script>
+</body>
+</html>

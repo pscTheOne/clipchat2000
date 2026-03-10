@@ -1,0 +1,258 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: clipchat2000-postgres
+    environment:
+      POSTGRES_DB: twistedtv
+      POSTGRES_USER: twistedtv
+      POSTGRES_PASSWORD: twistedtv
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8"
+    volumes:
+      - clipchat2000_pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    ports:
+      - "5433:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twistedtv -d twistedtv"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # GPU-accelerated LLM server (ROCm — Strix Halo gfx1151)
+  llama-rocm:
+    image: kyuz0/amd-strix-halo-toolboxes:rocm-6.4.4
+    container_name: clipchat2000-llama-rocm
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/models:/mnt/models:ro,z
+    ports:
+      - "8070:8070"
+    restart: unless-stopped
+    profiles: ["rocm", "default"]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8070
+      -m /mnt/models/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q8_0.gguf
+      -ngl 999 -fa on --no-mmap -c 4096
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8070/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Embedding server (ROCm)
+  embed-rocm:
+    image: kyuz0/amd-strix-halo-toolboxes:rocm-6.4.4
+    container_name: clipchat2000-embed-rocm
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/models:/mnt/models:ro,z
+    ports:
+      - "8071:8071"
+    restart: unless-stopped
+    profiles: ["rocm", "default"]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8071
+      -m /mnt/models/all-MiniLM-L6-v2-GGUF/all-MiniLM-L6-v2.F16.gguf
+      -ngl 999 --no-mmap --embedding -c 512
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8071/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # Response embedding server — gte-Qwen2-1.5B-instruct (ROCm)
+  response-embed-rocm:
+    image: kyuz0/amd-strix-halo-toolboxes:rocm-6.4.4
+    container_name: clipchat2000-response-embed-rocm
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/models:/mnt/models:ro,z
+    ports:
+      - "8072:8072"
+    restart: unless-stopped
+    profiles: ["rocm", "default"]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8072
+      -m /mnt/models/gte-Qwen2-1.5B-instruct-GGUF/gte-Qwen2-1.5B-instruct-Q8_0.gguf
+      -ngl 999 --no-mmap --embedding --pooling last -c 4096
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8072/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Vulkan fallback LLM server (no ROCm required)
+  llama-vulkan:
+    image: kyuz0/amd-strix-halo-toolboxes:vulkan-radv
+    container_name: clipchat2000-llama-vulkan
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/models:/mnt/models:ro,z
+    ports:
+      - "8070:8070"
+    restart: unless-stopped
+    profiles: ["vulkan"]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8070
+      -m /mnt/models/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q8_0.gguf
+      -ngl 999 -fa on --no-mmap -c 4096
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8070/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Vulkan fallback response embedding server
+  response-embed-vulkan:
+    image: kyuz0/amd-strix-halo-toolboxes:vulkan-radv
+    container_name: clipchat2000-response-embed-vulkan
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/models:/mnt/models:ro,z
+    ports:
+      - "8072:8072"
+    restart: unless-stopped
+    profiles: ["vulkan"]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8072
+      -m /mnt/models/gte-Qwen2-1.5B-instruct-GGUF/gte-Qwen2-1.5B-instruct-Q8_0.gguf
+      -ngl 999 --no-mmap --embedding --pooling last -c 4096
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8072/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Vulkan fallback embedding server
+  embed-vulkan:
+    image: kyuz0/amd-strix-halo-toolboxes:vulkan-radv
+    container_name: clipchat2000-embed-vulkan
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/models:/mnt/models:ro,z
+    ports:
+      - "8071:8071"
+    restart: unless-stopped
+    profiles: ["vulkan"]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8071
+      -m /mnt/models/all-MiniLM-L6-v2-GGUF/all-MiniLM-L6-v2.F16.gguf
+      -ngl 999 --no-mmap --embedding -c 512
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8071/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # CUDA LLM server (NVIDIA GPU)
+  llama-cuda:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: clipchat2000-llama-cuda
+    volumes:
+      - ~/models:/mnt/models:ro
+    ports:
+      - "8070:8070"
+    restart: unless-stopped
+    profiles: ["cuda"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8070
+      -m /mnt/models/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q8_0.gguf
+      -ngl 999 -fa on -c 4096
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8070/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # CUDA embedding server (NVIDIA GPU)
+  embed-cuda:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: clipchat2000-embed-cuda
+    volumes:
+      - ~/models:/mnt/models:ro
+    ports:
+      - "8071:8071"
+    restart: unless-stopped
+    profiles: ["cuda"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8071
+      -m /mnt/models/all-MiniLM-L6-v2-GGUF/all-MiniLM-L6-v2.F16.gguf
+      -ngl 999 --embedding -c 512
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8071/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # CUDA response embedding server (NVIDIA GPU)
+  response-embed-cuda:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: clipchat2000-response-embed-cuda
+    volumes:
+      - ~/models:/mnt/models:ro
+    ports:
+      - "8072:8072"
+    restart: unless-stopped
+    profiles: ["cuda"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      llama-server
+      --host 0.0.0.0 --port 8072
+      -m /mnt/models/gte-Qwen2-1.5B-instruct-GGUF/gte-Qwen2-1.5B-instruct-Q8_0.gguf
+      -ngl 999 --embedding --pooling last -c 4096
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8072/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  clipchat2000_pgdata:
+    driver: local
